@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SANAD: where the Arabic news classifier is wrong</title>
+<style>
+  :root { --ink:#14161a; --muted:#5b6470; --line:#e6e3dc; --bg:#fbfaf7; --accent:#0f766e; --bad:#b45309; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 940px; margin:0 auto; padding:38px 20px 60px; }
+  h1 { font-size:26px; margin:0 0 6px; letter-spacing:-0.01em; }
+  p.lede { color:var(--muted); margin:0 0 20px; max-width:66ch; }
+  .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+  select, input[type=search] { padding:8px 10px; border:1px solid var(--line); border-radius:8px;
+                               background:#fff; font:inherit; color:var(--ink); }
+  label { font-size:14px; color:var(--muted); display:flex; gap:6px; align-items:center; }
+  .summary { color:var(--muted); font-size:14px; margin-bottom:14px; }
+  article { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:10px; }
+  article p { margin:0 0 8px; font-size:15px; }
+  .meta { font-size:13px; color:var(--muted); display:flex; gap:14px; flex-wrap:wrap; }
+  .tag { border-radius:999px; padding:2px 9px; background:#eef2f1; }
+  .wrong { color:var(--bad); font-weight:600; }
+  .right { color:var(--accent); font-weight:600; }
+  button { padding:8px 14px; border:1px solid var(--line); background:#fff; border-radius:8px;
+           font:inherit; cursor:pointer; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Where the Arabic news classifier is wrong</h1>
+  <p class="lede">Every article below is from the held-out test set - 14,160 Arabic news articles the
+  model never saw. Filter by class, or show only the mistakes, and read what the model confused.</p>
+
+  <div class="bar">
+    <label>True class
+      <select id="trueClass"><option value="">all</option></select>
+    </label>
+    <label>Predicted class
+      <select id="predClass"><option value="">all</option></select>
+    </label>
+    <label><input type="checkbox" id="onlyWrong"> only mistakes</label>
+    <input type="search" id="search" placeholder="search the Arabic text">
+    <button id="shuffle">shuffle</button>
+  </div>
+
+  <div class="summary" id="summary"></div>
+  <div id="list"></div>
+</main>
+
+<script>
+let DATA = [];
+const PAGE = 40;
+let offset = 0;
+
+function fill(select, values) {
+  for (const v of values) {
+    const opt = document.createElement("option");
+    opt.value = v; opt.textContent = v;
+    select.appendChild(opt);
+  }
+}
+
+function current() {
+  const t = document.getElementById("trueClass").value;
+  const p = document.getElementById("predClass").value;
+  const onlyWrong = document.getElementById("onlyWrong").checked;
+  const q = document.getElementById("search").value.trim();
+  return DATA.filter(r =>
+    (!t || r.true === t) && (!p || r.predicted === p) &&
+    (!onlyWrong || r.true !== r.predicted) && (!q || r.text.includes(q)));
+}
+
+function render(reset) {
+  if (reset) { offset = 0; document.getElementById("list").innerHTML = ""; }
+  const rows = current();
+  const mistakes = rows.filter(r => r.true !== r.predicted).length;
+  document.getElementById("summary").textContent =
+    rows.length.toLocaleString() + " articles match, " + mistakes.toLocaleString() +
+    " of them wrong (" + (rows.length ? (mistakes / rows.length * 100).toFixed(1) : "0") + "%)";
+
+  const list = document.getElementById("list");
+  for (const r of rows.slice(offset, offset + PAGE)) {
+    const wrong = r.true !== r.predicted;
+    const el = document.createElement("article");
+    el.innerHTML =
+      '<p dir="rtl" lang="ar">' + r.text + "</p>" +
+      '<div class="meta">' +
+        '<span>true <b>' + r.true + "</b></span>" +
+        '<span class="' + (wrong ? "wrong" : "right") + '">predicted ' + r.predicted + "</span>" +
+        '<span class="tag">confidence ' + (r.confidence * 100).toFixed(1) + "%</span>" +
+        '<span class="tag">top 3: ' + r.top3 + "</span>" +
+      "</div>";
+    list.appendChild(el);
+  }
+  offset += PAGE;
+}
+
+fetch("predictions.json").then(r => r.json()).then(rows => {
+  DATA = rows;
+  const classes = [...new Set(rows.map(r => r.true))].sort();
+  fill(document.getElementById("trueClass"), classes);
+  fill(document.getElementById("predClass"), classes);
+  for (const id of ["trueClass", "predClass", "onlyWrong", "search"]) {
+    document.getElementById(id).addEventListener("input", () => render(true));
+  }
+  document.getElementById("shuffle").addEventListener("click", () => {
+    DATA = DATA.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
+    render(true);
+  });
+  window.addEventListener("scroll", () => {
+    if (window.innerHeight + window.scrollY > document.body.offsetHeight - 400) render(false);
+  });
+  render(true);
+});
+</script>
+</body>
+</html>

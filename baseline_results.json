@@ -1,0 +1,28 @@
+{
+  "results": [
+    {
+      "model": "TF-IDF + ComplementNB",
+      "tag": "full",
+      "train_rows": 113280,
+      "accuracy": 0.9252118644067797,
+      "macro_f1": 0.9092957980290969,
+      "top3_accuracy": 0.9930790960451977
+    },
+    {
+      "model": "TF-IDF + linear SVM",
+      "tag": "full",
+      "train_rows": 113280,
+      "accuracy": 0.9542372881355933,
+      "macro_f1": 0.9485142213172841,
+      "top3_accuracy": 0.995409604519774
+    },
+    {
+      "model": "TF-IDF + SGD (log loss)",
+      "tag": "full",
+      "train_rows": 113280,
+      "accuracy": 0.9535310734463277,
+      "macro_f1": 0.9472523801102876,
+      "top3_accuracy": 0.993361581920904
+    }
+  ]
+}

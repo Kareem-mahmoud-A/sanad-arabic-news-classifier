@@ -1,0 +1,21 @@
+{
+  "transformer": {
+    "model": "fine-tuned distilbert-base-multilingual-cased, lower layers frozen",
+    "train_rows": 7994,
+    "max_len": 64,
+    "batch_size": 16,
+    "learning_rate": 0.001,
+    "steps_trained": 365,
+    "steps_per_epoch": 500,
+    "accuracy": 0.8213333333333334,
+    "macro_f1": 0.8046467318493564,
+    "top3_accuracy": 0.9746666666666667
+  },
+  "same_subset_baseline": {
+    "model": "TF-IDF + linear SVM, same subset",
+    "train_rows": 7994,
+    "accuracy": 0.9326666666666666,
+    "macro_f1": 0.9244234199963627,
+    "top3_accuracy": 0.9913333333333333
+  }
+}
