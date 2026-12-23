@@ -3,7 +3,7 @@
 SANAD is a corpus of Arabic news articles from three portals - AlKhaleej, AlArabiya and
 Akhbarona - labelled Culture, Finance, Medical, Politics, Religion, Sports or Tech.
 
-![The demo page: 1,500 held-out articles with the true topic, the predicted topic and the confidence, filterable to show only the mistakes.](shot.png)
+![The demo page: 1,500 held-out articles with the true topic, the predicted topic and the confidence, filterable to show only the mistakes.](https://kareem-mahmoud-a.github.io/shot-sanad.png)
 
 *The demo page, showing held-out articles and where the classifier is wrong.*
 
