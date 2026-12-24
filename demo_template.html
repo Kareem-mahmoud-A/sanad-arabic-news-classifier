@@ -1,119 +1,364 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SANAD: where the Arabic news classifier is wrong</title>
+<title>SANAD: sorting Arabic news, and the model that lost</title>
+<meta name="description" content="TF-IDF with a linear SVM sorts 141,600 Arabic news articles into seven categories at 95.4% accuracy. A fine-tuned transformer was also tried, lost, and is explained here rather than hidden.">
 <style>
-  :root { --ink:#14161a; --muted:#5b6470; --line:#e6e3dc; --bg:#fbfaf7; --accent:#0f766e; --bad:#b45309; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink);
-         font:16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-  main { max-width: 940px; margin:0 auto; padding:38px 20px 60px; }
-  h1 { font-size:26px; margin:0 0 6px; letter-spacing:-0.01em; }
-  p.lede { color:var(--muted); margin:0 0 20px; max-width:66ch; }
-  .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
-  select, input[type=search] { padding:8px 10px; border:1px solid var(--line); border-radius:8px;
-                               background:#fff; font:inherit; color:var(--ink); }
-  label { font-size:14px; color:var(--muted); display:flex; gap:6px; align-items:center; }
-  .summary { color:var(--muted); font-size:14px; margin-bottom:14px; }
-  article { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:10px; }
-  article p { margin:0 0 8px; font-size:15px; }
-  .meta { font-size:13px; color:var(--muted); display:flex; gap:14px; flex-wrap:wrap; }
-  .tag { border-radius:999px; padding:2px 9px; background:#eef2f1; }
-  .wrong { color:var(--bad); font-weight:600; }
-  .right { color:var(--accent); font-weight:600; }
-  button { padding:8px 14px; border:1px solid var(--line); background:#fff; border-radius:8px;
-           font:inherit; cursor:pointer; }
+  :root{
+    --paper:#f7f4ed;
+    --paper-2:#fffdf8;
+    --ink:#171110;
+    --ink-2:#453b38;
+    --muted:#7b6f69;
+    --rule:#ded6c8;
+    --rule-2:#ece5d8;
+    --red:#8c1d2b;
+    --red-2:#b8484f;
+    --green:#3c5f3f;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --arabic:"Noto Naskh Arabic","Geeza Pro","Al Bayan","Times New Roman",serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--sans)}
+  a{color:var(--red);text-underline-offset:2px}
+  .wrap{max-width:1060px;margin:0 auto;padding:0 24px}
+
+  header.mast{border-bottom:1px solid var(--rule);background:var(--paper)}
+  header.mast .wrap{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:18px 24px;flex-wrap:wrap}
+  .brand{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;min-width:0}
+  .brand .ar{font:600 24px/1.2 var(--arabic);color:var(--red);white-space:nowrap;flex:0 0 auto;line-height:1.2;padding-inline-start:10px}
+  .brand b{font:600 20px/1 var(--serif);letter-spacing:.02em}
+  .brand span{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  .mast-note{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+
+  section{padding:46px 0;border-top:1px solid var(--rule)}
+  section.first{border-top:0}
+  h2{font:500 26px/1.25 var(--serif);margin:0 0 10px;display:flex;gap:13px;align-items:baseline}
+  h2 .num{font:12px/1 var(--mono);color:var(--muted);letter-spacing:.08em;padding-top:6px}
+  h3{font:600 15px/1.3 var(--sans);margin:0 0 8px}
+  p{margin:0 0 14px}
+  .lede{color:var(--ink-2);max-width:68ch;font-size:16.5px}
+
+  .hero{padding:44px 0 8px}
+  .hero h1{font:500 clamp(30px,4.4vw,44px)/1.15 var(--serif);margin:0 0 14px;letter-spacing:-.01em;max-width:24ch}
+  .hero .sub{color:var(--ink-2);max-width:64ch;font-size:16.5px}
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-top:26px}
+  .kpi{padding:18px;border-right:1px solid var(--rule-2)}
+  .kpi:last-child{border-right:0}
+  .kpi .k{font:11.5px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:9px}
+  .kpi .v{font:500 34px/1 var(--serif);font-variant-numeric:tabular-nums}
+  .kpi .n{font-size:12.5px;color:var(--muted);margin-top:6px;display:block}
+
+  table.data{width:100%;border-collapse:collapse;font-size:14.5px}
+  table.data th{white-space:nowrap;font:600 11.5px/1.3 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule)}
+  table.data td{padding:10px;border-bottom:1px solid var(--rule-2);vertical-align:top}
+  td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  tr.ship td{background:#fdf6f2}
+  .tag{display:inline-block;font:11px/1.2 var(--sans);letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border:1px solid var(--rule);color:var(--ink-2);background:var(--paper-2)}
+  .tag.ship{background:var(--red);border-color:var(--red);color:#fff8f4}
+
+  /* balance strip */
+  .balance{display:grid;gap:10px;margin-top:8px}
+  .brow{display:grid;grid-template-columns:112px 1fr 116px;gap:14px;align-items:center;font-size:14px}
+  .brow .lab{display:flex;gap:8px;align-items:baseline}
+  .brow .lab i{font-style:normal;color:var(--muted);font-size:12px;font-family:var(--arabic)}
+  .track{position:relative;height:16px;background:var(--rule-2)}
+  .track span{position:absolute;left:0;top:0;bottom:0;background:var(--red-2)}
+  .brow .val{text-align:right;font-family:var(--mono);font-size:13px;color:var(--ink-2)}
+
+  /* browser */
+  .notice{border-left:3px solid var(--red);background:#fdf6f2;padding:12px 16px;margin:0 0 18px;font-size:14.5px;color:#5a2a24}
+  .notice b{color:var(--red)}
+  .controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:0 0 8px}
+  .controls label{font-size:13.5px;color:var(--muted);display:flex;gap:7px;align-items:center}
+  select,input[type=search]{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--rule);background:var(--paper-2);color:var(--ink);border-radius:2px}
+  input[type=search]{min-width:220px}
+  .count{font-size:13.5px;color:var(--muted);margin:6px 0 14px}
+  .article{background:var(--paper-2);border:1px solid var(--rule);padding:14px 16px;margin-bottom:10px}
+  .article .text{direction:rtl;text-align:right;font:16.5px/1.75 var(--arabic);color:var(--ink);margin:0 0 10px;unicode-bidi:plaintext}
+  .article .meta{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);align-items:center}
+  .article .meta .wrong{color:var(--red);font-weight:600}
+  .article .meta .right{color:var(--green);font-weight:600}
+  .article .conf{font-family:var(--mono);font-size:12.5px}
+  .more{margin-top:12px}
+
+  /* matrix */
+  table.cm{border-collapse:collapse;font:12.5px/1.2 var(--mono);width:100%}
+  table.cm th{font:600 10.5px/1.2 var(--sans);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding:6px 3px;text-align:center}
+  table.cm th.rowh{text-align:right;padding-right:7px;white-space:nowrap}
+  table.cm td{padding:9px 3px;text-align:center;border:1px solid var(--paper);font-variant-numeric:tabular-nums}
+  .scroll{overflow-x:auto}
+
+  .cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:34px}
+  ul.tight{padding-left:20px;color:var(--ink-2);margin:0 0 14px}
+  ul.tight li{margin-bottom:7px}
+  .weak{border:1px solid var(--red);background:#fdf6f2;padding:18px 20px;margin-top:18px}
+  .weak h3{color:var(--red)}
+  .weak p{color:#5a2a24;margin:0}
+  footer{border-top:1px solid var(--rule);padding:26px 0 44px;color:var(--muted);font-size:13.5px}
+  footer p{margin:0 0 8px;max-width:80ch}
+  .mono{font-family:var(--mono)}
+
+  @media (max-width:560px){
+    header.mast .wrap{padding:16px 18px;gap:6px}
+    .mast-note{display:none}
+    .brand{flex-wrap:wrap;row-gap:4px;gap:9px}
+    .brand span{font-size:10px;letter-spacing:.06em}
+    .hero{padding:30px 0 4px}
+    .hero h1{font-size:26px;line-height:1.2;margin-bottom:10px}
+    .hero .sub{font-size:15px;line-height:1.5}
+    .kpis{margin-top:20px}
+    .kpi{padding:14px}
+    .kpi .v{font-size:27px}
+    .kpi .k{font-size:10.5px;letter-spacing:.07em;margin-bottom:6px}
+    .kpi .n{font-size:11.5px}
+    /* model table: keep the three columns that matter */
+    table.data th:nth-child(4),table.data td:nth-child(4){display:none}
+    table.data th,table.data td{padding:9px 7px}
+    table.data{font-size:13.5px}
+  }
+  @media (max-width:880px){
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .kpi:nth-child(2){border-right:0}
+    .kpi:nth-child(1),.kpi:nth-child(2){border-bottom:1px solid var(--rule-2)}
+    .cols2{grid-template-columns:1fr;gap:24px}
+    .brow{grid-template-columns:86px 1fr 92px;gap:10px;font-size:13px}
+    section{padding:36px 0}
+    h2{font-size:22px}
+    input[type=search]{min-width:0;width:100%}
+    .controls{gap:10px}
+    header.mast .wrap{padding:14px 0;gap:8px}
+    .brand{gap:10px}
+    .brand .ar{font-size:21px}
+    .brand b{font-size:18px}
+    .brand span{font-size:10.5px;letter-spacing:.08em}
+    .mast-note{font-size:10.5px;letter-spacing:.06em}
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1>Where the Arabic news classifier is wrong</h1>
-  <p class="lede">Every article below is from the held-out test set - 14,160 Arabic news articles the
-  model never saw. Filter by class, or show only the mistakes, and read what the model confused.</p>
 
-  <div class="bar">
-    <label>True class
-      <select id="trueClass"><option value="">all</option></select>
-    </label>
-    <label>Predicted class
-      <select id="predClass"><option value="">all</option></select>
-    </label>
-    <label><input type="checkbox" id="onlyWrong"> only mistakes</label>
-    <input type="search" id="search" placeholder="search the Arabic text">
-    <button id="shuffle">shuffle</button>
+<header class="mast">
+  <div class="wrap">
+    <div class="brand"><span class="ar">سند</span><b>SANAD</b><span>Arabic news · seven categories</span></div>
+    <div class="mast-note">Held-out results · no live classifier</div>
   </div>
+</header>
 
-  <div class="summary" id="summary"></div>
-  <div id="list"></div>
+<main>
+  <section class="hero first">
+    <div class="wrap">
+      <h1>95.4% of Arabic news articles sorted correctly, and the model that lost shown in full</h1>
+      <p class="sub">141,600 articles from three Arabic news portals, in seven categories. TF-IDF with a linear SVM is the model that ships. A fine-tuned transformer was tried on the same problem and lost; its mistakes are browsable below, labelled as its own, because a page that showed them under the other model's headline would be telling you something untrue.</p>
+      <div class="kpis" id="kpis"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2><span class="num">01</span> Two models, kept apart</h2>
+      <p class="lede">The shipped model is a sparse-feature classifier that is fast, small and, on this corpus, very hard to beat. The transformer is the attempt that did not get the hardware it needed. Both numbers are real, and they are not interchangeable.</p>
+      <div class="scroll">
+        <table class="data" id="models">
+          <thead><tr><th>Model</th><th class="n">Accuracy</th><th class="n">Macro F1</th><th class="n">Top-3</th><th>Status</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="weak" id="transformer-note"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2><span class="num">02</span> Why the average, not the accuracy</h2>
+      <p class="lede">The corpus is lopsided: Finance has almost six times as many articles as Culture. A model that ignored Culture entirely would still score about 95% accuracy, which is why macro-F1, the mean of the per-class F1 scores, is the number this project leads with.</p>
+      <div class="balance" id="balance"></div>
+      <p class="lede" style="margin-top:20px;font-size:14.5px;color:var(--muted)" id="balance-note"></p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2><span class="num">03</span> Where the transformer goes wrong</h2>
+      <div class="notice" id="browser-notice"></div>
+      <div class="controls">
+        <label>True class <select id="f-true"></select></label>
+        <label><input type="checkbox" id="f-err"> only mistakes</label>
+        <label><input type="search" id="f-q" placeholder="Search the Arabic text…" dir="rtl" lang="ar"></label>
+      </div>
+      <p class="count" id="count"></p>
+      <div id="list"></div>
+      <button class="more" id="more" type="button" hidden>Show more</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2><span class="num">04</span> The confusion, class by class</h2>
+      <p class="lede">Rows are the true category, columns are what the transformer predicted, over the same 1,500 held-out articles. Finance and Politics are the pair it confuses most, which is also the pair a reader would find hardest.</p>
+      <div class="scroll"><table class="cm" id="cm"></table></div>
+      <p class="count" id="cm-note"></p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2><span class="num">05</span> Method and limits</h2>
+      <div class="cols2">
+        <div>
+          <h3>How it was scored</h3>
+          <ul class="tight">
+            <li>141,600 articles after cleaning, split 113,280 train / 14,160 validation / 14,160 test, stratified by class.</li>
+            <li>The shipped figures are one pass over the full test split: 95.4% accuracy, macro F1 0.949, top-3 99.5%.</li>
+            <li>The browser and the matrix below cover a 1,500-article sample of the same test split, scored by the transformer. Its accuracy on that sample is recomputed in the build script from the prediction file, not copied from a summary.</li>
+            <li>Every figure on this page is pinned in <span class="mono">build_demo.py</span>; the build fails if one moves.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>What this cannot do</h3>
+          <ul class="tight">
+            <li>There is no live classifier here. No weights ship with the page, so there is no box to paste an article into.</li>
+            <li>Seven portal categories are not topics in any deeper sense. Two politics stories and two finance stories can be one story.</li>
+            <li>The transformer's loss is about the hardware it ran on, not proof that transformers are worse at Arabic. Saying otherwise would be dishonest in the other direction.</li>
+            <li>Articles are from three Gulf and pan-Arab portals; dialectal and Egyptian coverage is thin.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
+<footer>
+  <div class="wrap">
+    <p>Corpus: SANAD (Arabic news, three portals, seven categories). Models, splits and figures produced in this repository by <span class="mono">train_transformer.py</span>, <span class="mono">fit_one.py</span> and <span class="mono">prep_matrix.py</span>.</p>
+    <p>This page is a static file: nothing is classified here and no request leaves your browser.</p>
+  </div>
+</footer>
+
 <script>
-let DATA = [];
-const PAGE = 40;
-let offset = 0;
+const D = __DATA__;
+const C = D.classes;
+const $ = (id) => document.getElementById(id);
+const pct = (v, d = 1) => (v * 100).toFixed(d) + "%";
 
-function fill(select, values) {
-  for (const v of values) {
-    const opt = document.createElement("option");
-    opt.value = v; opt.textContent = v;
-    select.appendChild(opt);
-  }
+/* headline */
+const ship = D.shipped;
+$("kpis").innerHTML = [
+  { k: "Accuracy", v: pct(ship.accuracy), n: "on " + ship.test_rows.toLocaleString() + " held-out articles" },
+  { k: "Macro F1", v: ship.macro_f1.toFixed(3), n: "seven classes, equally weighted" },
+  { k: "Top-3 accuracy", v: pct(ship.top3), n: "right category in the first three" },
+  { k: "Training articles", v: (ship.train_rows / 1000).toFixed(0) + "k", n: "TF-IDF + linear SVM" },
+].map((x) => '<div class="kpi"><span class="k">' + x.k + '</span><span class="v">' + x.v + '</span><span class="n">' + x.n + "</span></div>").join("");
+
+/* models table */
+const rowsHtml = D.baselines.map((m) =>
+  '<tr class="' + (m.shipped ? "ship" : "") + '"><td>' + m.name +
+  '</td><td class="n">' + pct(m.acc) + '</td><td class="n">' + m.f1.toFixed(3) +
+  '</td><td class="n">' + (m.shipped ? pct(ship.top3) : "n/a") +
+  "</td><td>" + (m.shipped ? '<span class="tag ship">ships</span>' : '<span class="tag">baseline</span>') + "</td></tr>"
+).join("");
+const t = D.transformer;
+$("models").querySelector("tbody").innerHTML = rowsHtml +
+  '<tr><td>DistilBERT multilingual, fine-tuned<br><span style="color:var(--muted);font-size:13px">' +
+  t.train_rows.toLocaleString() + " training articles, " + t.steps + " steps, lower layers frozen</span></td>" +
+  '<td class="n">' + pct(t.accuracy) + '</td><td class="n">' + t.macro_f1.toFixed(3) +
+  '</td><td class="n">n/a</td><td><span class="tag">did not ship</span></td></tr>';
+
+$("transformer-note").innerHTML = "<h3>The honest weakness</h3><p>The transformer reached " + pct(t.accuracy) +
+  " accuracy and macro F1 " + t.macro_f1.toFixed(3) + " on the same " + t.train_rows.toLocaleString() +
+  "-article training subset, where the SVM scored " + pct(t.subset_baseline_acc) + " and " + t.subset_baseline_f1.toFixed(3) +
+  ". It trained for " + t.steps + " steps against a 500-step epoch, with its lower layers frozen and a " + t.max_len +
+  "-token window, on a machine that could not give it more. That is a hardware result, not a verdict on transformers for Arabic. But it is the result, so it is on the page.</p>";
+
+/* balance */
+const total = Object.values(D.corpus).reduce((a, b) => a + b, 0);
+const arNames = { Culture: "ثقافة", Finance: "مال", Medical: "طب", Politics: "سياسة", Religion: "دين", Sports: "رياضة", Tech: "تقنية" };
+$("balance").innerHTML = C.slice().sort((a, b) => D.corpus[b] - D.corpus[a]).map((c) =>
+  '<div class="brow"><span class="lab">' + c + " <i>" + (arNames[c] || "") + "</i></span>" +
+  '<span class="track"><span style="width:' + (D.corpus[c] / total * 100).toFixed(1) + '%"></span></span>' +
+  '<span class="val">' + D.corpus[c].toLocaleString() + " · " + (D.corpus[c] / total * 100).toFixed(1) + "%</span></div>"
+).join("");
+$("balance-note").textContent = "Finance alone is " + (D.corpus.Finance / total * 100).toFixed(1) + "% of the corpus; Culture is " +
+  (D.corpus.Culture / total * 100).toFixed(1) + "%. " + total.toLocaleString() + " articles in total.";
+
+/* browser */
+const items = D.items;
+const errCount = items.filter((x) => x.t !== x.p).length;
+$("browser-notice").innerHTML = "<b>These predictions are the transformer's.</b> The shipped SVM scored " + pct(ship.accuracy) +
+  " on the full test split; the " + items.length.toLocaleString() + " articles below are the transformer's, of which " +
+  (items.length - errCount) + " are right and " + errCount + " are wrong. The filters below search this sample only.";
+
+const sel = $("f-true");
+sel.innerHTML = '<option value="-1">all classes</option>' + C.map((c, i) => '<option value="' + i + '">' + c + "</option>").join("");
+
+let shown = 40;
+let filtered = items.slice();
+
+function esc(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
+
+function renderList(reset) {
+  if (reset) shown = 40;
+  const slice = filtered.slice(0, shown);
+  $("list").innerHTML = slice.map((x) => {
+    const right = x.t === x.p;
+    return '<article class="article"><p class="text">' + esc(x.x) + "</p><div class=\"meta\">" +
+      "<span>true <b>" + C[x.t] + "</b></span>" +
+      "<span>predicted <b class=\"" + (right ? "right" : "wrong") + "\">" + C[x.p] + "</b></span>" +
+      '<span class="conf">confidence ' + (x.c * 100).toFixed(1) + "%</span>" +
+      (x.k.length > 1 ? "<span>2nd " + C[x.k[1]] + "</span>" : "") +
+      "</div></article>";
+  }).join("");
+  $("count").textContent = filtered.length.toLocaleString() + " of " + items.length.toLocaleString() +
+    " articles shown · " + filtered.filter((x) => x.t !== x.p).length + " of them mistakes";
+  $("more").hidden = shown >= filtered.length;
 }
 
-function current() {
-  const t = document.getElementById("trueClass").value;
-  const p = document.getElementById("predClass").value;
-  const onlyWrong = document.getElementById("onlyWrong").checked;
-  const q = document.getElementById("search").value.trim();
-  return DATA.filter(r =>
-    (!t || r.true === t) && (!p || r.predicted === p) &&
-    (!onlyWrong || r.true !== r.predicted) && (!q || r.text.includes(q)));
+function apply() {
+  const cls = Number(sel.value);
+  const onlyErr = $("f-err").checked;
+  const q = $("f-q").value.trim();
+  filtered = items.filter((x) =>
+    (cls < 0 || x.t === cls) &&
+    (!onlyErr || x.t !== x.p) &&
+    (!q || x.x.indexOf(q) !== -1)
+  );
+  renderList(true);
 }
 
-function render(reset) {
-  if (reset) { offset = 0; document.getElementById("list").innerHTML = ""; }
-  const rows = current();
-  const mistakes = rows.filter(r => r.true !== r.predicted).length;
-  document.getElementById("summary").textContent =
-    rows.length.toLocaleString() + " articles match, " + mistakes.toLocaleString() +
-    " of them wrong (" + (rows.length ? (mistakes / rows.length * 100).toFixed(1) : "0") + "%)";
+sel.onchange = apply;
+$("f-err").onchange = apply;
+$("f-q").oninput = apply;
+$("more").onclick = () => { shown += 40; renderList(false); };
+renderList(true);
 
-  const list = document.getElementById("list");
-  for (const r of rows.slice(offset, offset + PAGE)) {
-    const wrong = r.true !== r.predicted;
-    const el = document.createElement("article");
-    el.innerHTML =
-      '<p dir="rtl" lang="ar">' + r.text + "</p>" +
-      '<div class="meta">' +
-        '<span>true <b>' + r.true + "</b></span>" +
-        '<span class="' + (wrong ? "wrong" : "right") + '">predicted ' + r.predicted + "</span>" +
-        '<span class="tag">confidence ' + (r.confidence * 100).toFixed(1) + "%</span>" +
-        '<span class="tag">top 3: ' + r.top3 + "</span>" +
-      "</div>";
-    list.appendChild(el);
-  }
-  offset += PAGE;
+/* matrix */
+const cm = D.cm;
+const max = Math.max(...cm.flat());
+function shade(v) {
+  if (!v) return "transparent";
+  const t = Math.min(1, Math.sqrt(v / max));
+  return "rgba(140,29,43," + (0.08 + t * 0.72).toFixed(3) + ")";
 }
-
-fetch("predictions.json").then(r => r.json()).then(rows => {
-  DATA = rows;
-  const classes = [...new Set(rows.map(r => r.true))].sort();
-  fill(document.getElementById("trueClass"), classes);
-  fill(document.getElementById("predClass"), classes);
-  for (const id of ["trueClass", "predClass", "onlyWrong", "search"]) {
-    document.getElementById(id).addEventListener("input", () => render(true));
-  }
-  document.getElementById("shuffle").addEventListener("click", () => {
-    DATA = DATA.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
-    render(true);
+let html = "<thead><tr><th></th>" + C.map((c) => '<th scope="col">' + c + "</th>").join("") + "</tr></thead><tbody>";
+cm.forEach((row, i) => {
+  html += '<tr><th class="rowh" scope="row">' + C[i] + "</th>";
+  row.forEach((v, j) => {
+    const style = shade(v) + (v / max > 0.45 ? ";color:#fff8f4" : "");
+    html += '<td style="background:' + shade(v) + (v / max > 0.45 ? ";color:#fff8f4" : "") + '">' + (v || "") + "</td>";
   });
-  window.addEventListener("scroll", () => {
-    if (window.innerHeight + window.scrollY > document.body.offsetHeight - 400) render(false);
-  });
-  render(true);
+  html += "</tr>";
 });
+$("cm").innerHTML = html + "</tbody>";
+$("cm-note").textContent = "Diagonal cells are correct. The largest off-diagonal cell is " +
+  (() => {
+    let best = 0, bi = 0, bj = 0;
+    cm.forEach((row, i) => row.forEach((v, j) => { if (i !== j && v > best) { best = v; bi = i; bj = j; } }));
+    return best + " " + C[bi] + " articles called " + C[bj] + ".";
+  })();
 </script>
 </body>
 </html>
