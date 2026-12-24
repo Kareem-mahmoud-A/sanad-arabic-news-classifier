@@ -15,8 +15,13 @@ about the hardware and not about the idea; its number and the explanation are in
 section below rather than hidden.
 
 **Live demo:** <https://kareem-mahmoud-a.github.io/sanad-arabic-news-classifier/>
-Browse the model's actual mistakes on 1,500 held-out articles: filter by class, show only the
-errors, search the Arabic text.
+
+The page describes both models and never blends them. The headline figures belong to the shipped
+model (TF-IDF + linear SVM). The mistake browser and the confusion matrix below it show the
+1,500 held-out articles in `predictions.csv`, and those predictions are the **fine-tuned
+transformer's**, not the SVM's: 1,232 right and 268 wrong, which is 82.1% on that sample. The
+page says so above the filters, and `build_demo.py` recomputes that 82.1% from the file rather
+than quoting it, so the labelling cannot drift away from the data.
 
 ## The data
 
