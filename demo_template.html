@@ -7,51 +7,52 @@
 <meta name="description" content="TF-IDF with a linear SVM sorts 141,600 Arabic news articles into seven categories at 95.4% accuracy. A fine-tuned transformer was also tried, lost, and is explained here rather than hidden.">
 <style>
   :root{
-    --paper:#f7f4ed;
-    --paper-2:#fffdf8;
-    --ink:#171110;
-    --ink-2:#453b38;
-    --muted:#7b6f69;
-    --rule:#ded6c8;
-    --rule-2:#ece5d8;
-    --red:#8c1d2b;
-    --red-2:#b8484f;
-    --green:#3c5f3f;
+    --paper:#f5f4f7;
+    --paper-2:#ffffff;
+    --ink:#181119;
+    --ink-2:#4a3f4d;
+    --muted:#6e6373;
+    --rule:#e2dde8;
+    --rule-2:#efecf3;
+    --red:#9f1239;
+    --red-2:#be123c;
+    --green:#15803d;
+    --shadow:0 1px 2px rgba(24,17,25,.05),0 6px 18px -12px rgba(24,17,25,.2);
     --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
-    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    --arabic:"Noto Naskh Arabic","Geeza Pro","Al Bayan","Times New Roman",serif;
+    --serif:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --arabic:"Cairo","Segoe UI","Noto Naskh Arabic",Tahoma,sans-serif;
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--sans)}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14.5px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
   a{color:var(--red);text-underline-offset:2px}
-  .wrap{max-width:1060px;margin:0 auto;padding:0 24px}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px}
 
-  header.mast{border-bottom:1px solid var(--rule);background:var(--paper)}
-  header.mast .wrap{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:18px 24px;flex-wrap:wrap}
-  .brand{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;min-width:0}
-  .brand .ar{font:600 24px/1.2 var(--arabic);color:var(--red);white-space:nowrap;flex:0 0 auto;line-height:1.2;padding-inline-start:10px}
-  .brand b{font:600 20px/1 var(--serif);letter-spacing:.02em}
-  .brand span{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-  .mast-note{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+  header.mast{background:#230b15;color:#fff1f2;border-bottom:1px solid rgba(255,255,255,.1);box-shadow:var(--shadow)}
+  header.mast .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 24px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0}
+  .brand .ar{font:800 22px/1.2 var(--arabic);color:#fda4af;white-space:nowrap;flex:0 0 auto;background:rgba(244,63,94,.16);padding:4px 12px;border-radius:8px;border:1px solid rgba(253,164,175,.28)}
+  .brand b{font:800 18px/1 var(--sans);letter-spacing:-.02em;color:#fff}
+  .brand span{font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#fda4af}
+  .mast-note{font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#e2c4cc;background:rgba(255,255,255,.07);padding:6px 12px;border-radius:999px}
 
-  section{padding:46px 0;border-top:1px solid var(--rule)}
+  section{padding:18px 0;border-top:0}
+  section .wrap{background:var(--paper-2);border:1px solid var(--rule);border-radius:12px;padding:22px 24px;box-shadow:var(--shadow)}
   section.first{border-top:0}
-  h2{font:500 26px/1.25 var(--serif);margin:0 0 10px;display:flex;gap:13px;align-items:baseline}
-  h2 .num{font:12px/1 var(--mono);color:var(--muted);letter-spacing:.08em;padding-top:6px}
-  h3{font:600 15px/1.3 var(--sans);margin:0 0 8px}
-  p{margin:0 0 14px}
-  .lede{color:var(--ink-2);max-width:68ch;font-size:16.5px}
+  h2{font:700 20px/1.25 var(--sans);margin:0 0 10px;display:flex;gap:10px;align-items:center;letter-spacing:-.02em}
+  h2 .num{font:700 11px/1 var(--mono);color:var(--red);background:#ffe4e6;padding:4px 7px;border-radius:6px}
+  h3{font:700 14.5px/1.3 var(--sans);margin:0 0 8px}
+  p{margin:0 0 12px}
+  .lede{color:var(--ink-2);max-width:72ch;font-size:14.5px}
 
-  .hero{padding:44px 0 8px}
-  .hero h1{font:500 clamp(30px,4.4vw,44px)/1.15 var(--serif);margin:0 0 14px;letter-spacing:-.01em;max-width:24ch}
-  .hero .sub{color:var(--ink-2);max-width:64ch;font-size:16.5px}
-  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-top:26px}
-  .kpi{padding:18px;border-right:1px solid var(--rule-2)}
-  .kpi:last-child{border-right:0}
-  .kpi .k{font:11.5px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:9px}
-  .kpi .v{font:500 34px/1 var(--serif);font-variant-numeric:tabular-nums}
-  .kpi .n{font-size:12.5px;color:var(--muted);margin-top:6px;display:block}
+  .hero{padding:24px 0 10px}
+  .hero h1{font:800 clamp(24px,3.2vw,34px)/1.18 var(--sans);margin:0 0 10px;letter-spacing:-.025em;max-width:30ch}
+  .hero .sub{color:var(--ink-2);max-width:70ch;font-size:14.5px}
+  .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:20px}
+  .kpi{padding:16px 18px;background:var(--paper-2);border:1px solid var(--rule);border-top:3px solid var(--red);border-radius:12px;box-shadow:var(--shadow)}
+  .kpi .k{font:700 11px/1 var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:8px}
+  .kpi .v{font:800 28px/1.1 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--ink)}
+  .kpi .n{font-size:12px;color:var(--muted);margin-top:5px;display:block}
 
   table.data{width:100%;border-collapse:collapse;font-size:14.5px}
   table.data th{white-space:nowrap;font:600 11.5px/1.3 var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule)}
